@@ -70,6 +70,57 @@ The router accepts plain HTTP upstreams only for private hosts. Set `HINDSIGHT_R
 - [Quarantine review](docs/operations/quarantine-review.md) and [security](SECURITY.md)
 - [All documentation](docs/README.md), including API, architecture, operations and releases
 
+## Knowledge Curator
+
+This fork adds an optional Knowledge Curator on top of the router. It keeps the router's safe retain path, quarantine and quotas, and adds classify-before-write: every item is classified into one of 7 outcomes before any write, every write is verified with a readback, dry runs plan without writing, and every decision is appended to a JSONL journal. Document ids are derived by convention from the entity (`svc-billing-api`, `log-payments`, …), never random.
+
+Forked from [mickey-kras/hindsight-memory-router](https://github.com/mickey-kras/hindsight-memory-router) (MIT).
+
+Routes:
+
+- `POST /v1/curator/banks/{bank_id}/ingest` — classify, write, read back
+- `GET /v1/curator/banks/{bank_id}/decisions?limit=N` — decision journal
+
+| Outcome | When the curator decides it |
+| --- | --- |
+| `CREATE` | New knowledge — no document exists for the convention-derived id |
+| `UPDATE` | Same `source_ref` reports a new version of a known fact |
+| `APPEND` | Addition to an existing append-only document (`log-*`) |
+| `LINK` | The item references existing documents, which stay untouched |
+| `CONTRADICTION` | An independent source conflicts — both versions are kept, never auto-merged |
+| `DUPLICATE` | A repeat of already-stored content — nothing is written |
+| `REJECT` | Irrelevant or unsafe (e.g. contains a secret) — nothing is written |
+
+```sh
+curl -sS -X POST http://127.0.0.1:8890/v1/curator/banks/curator-test/ingest \
+  -H 'Content-Type: application/json' -H 'X-Request-Id: 9f1c5f3e-2a6c-4e5b-9d7f-1c2b3a4d5e6f' \
+  -d '{"text":"Service billing-api listens on TCP port 18081.","entity":{"kind":"svc","name":"billing-api"},"source_ref":"repo:acme/platform/README.md@a1b2c3d","observed_at":"2026-12-06T01:00:00Z","revision":"1"}'
+```
+
+Abbreviated `200` response:
+
+```json
+{
+  "document_id": "svc-billing-api",
+  "outcome": "CREATE",
+  "upstream_calls": 1,
+  "writes": [{"op": "retain", "document_id": "svc-billing-api", "update_mode": "replace"}],
+  "readback": {"ok": true, "checked": ["document_exists", "content_match", "…"],
+               "document": {"content_hash": "3bd31a…", "memory_unit_count": 1, "revision": "1"}},
+  "reason": null,
+  "journal": {"seq": 41, "path": "/…/decisions.jsonl", "replayed": false}
+}
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MEMORY_ROUTER_CURATOR_ENABLED` | `false` | Enable the curator routes |
+| `MEMORY_ROUTER_CURATOR_JOURNAL_PATH` | `./data/curator/decisions.jsonl` | Path of the JSONL decision journal |
+| `MEMORY_ROUTER_CURATOR_PROTECTED_BANKS` | `hermes` | Banks that refuse ingest with `403 bank_protected` |
+| `MEMORY_ROUTER_CURATOR_READBACK_TIMEOUT_MS` | `10000` | Readback verification timeout in milliseconds |
+
+Full contract, outcome rules and the acceptance suite: [Knowledge Curator](docs/curator.md) and the [curator quickstart](docs/reference/curator-quickstart.md).
+
 [MIT license](LICENSE) | [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 

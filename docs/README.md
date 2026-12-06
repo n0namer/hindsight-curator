@@ -13,6 +13,11 @@ Configure [authentication and bank grants](security/authentication.md) before yo
 - [Deployment modes](DEPLOYMENT_MODES.md) and [Hindsight connection](providers/hindsight.md)
 - [OpenClaw integration](integrations/openclaw.md)
 
+## Knowledge Curator
+
+- [Knowledge Curator](curator.md): frozen v0 contract, the 7 outcomes, document-id conventions, configuration and the acceptance suite
+- [Curator quickstart](reference/curator-quickstart.md): start the curator, first ingest, dry-run and one acceptance scenario in five minutes
+
 ## Operation and security
 
 - [Authentication and grants](security/authentication.md)
