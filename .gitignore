@@ -4,6 +4,7 @@ dist/
 coverage/
 
 # Python
+.venv/
 *.egg-info/
 __pycache__/
 .pytest_cache/
@@ -38,3 +39,10 @@ tests/integration/tmp/
 
 # Generated static analysis reports
 reports/
+
+# acceptance artifacts
+acceptance/out/
+
+# local runtime state (quarantine store, curator journal)
+data/
+.curator/
