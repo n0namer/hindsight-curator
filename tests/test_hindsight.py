@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock
 
 import httpx
@@ -436,5 +437,228 @@ async def test_hindsight_rejects_non_finite_numbers(raw_number: str) -> None:
         with pytest.raises(HindsightGatewayError) as exc:
             await gateway._request("test", "GET", "/test")
         assert exc.value.code == "hindsight_invalid_response"
+    finally:
+        await gateway.close()
+
+
+CURATOR_DOCUMENT_RESPONSE: dict[str, object] = {
+    "id": "scout-contract:ns/child",
+    "bank_id": "curator-test",
+    "original_text": "Namespaced doc test value QX-123.",
+    "content_hash": "e" * 64,
+    "created_at": "2026-12-06T01:37:20.156675+00:00",
+    "updated_at": "2026-12-06T01:37:57.070388+00:00",
+    "memory_unit_count": 2,
+    "document_metadata": {"source_ref": "unit-test", "revision": "3"},
+}
+
+CURATOR_OPERATION_RESPONSE: dict[str, object] = {
+    "id": "802d3a1a-0000-4000-8000-000000000000",
+    "operation_id": "802d3a1a-0000-4000-8000-000000000000",
+    "bank_id": "curator-test",
+    "status": "completed",
+    "task_type": "batch_retain",
+}
+
+
+async def _mock_gateway(
+    handler: Callable[[httpx.Request], Awaitable[httpx.Response]],
+) -> HindsightGateway:
+    gateway = HindsightGateway("http://hindsight", None)
+    await gateway.client.aclose()
+    gateway.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return gateway
+
+
+@pytest.mark.asyncio
+async def test_get_document_returns_document_payload_with_quoted_document_id() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=CURATOR_DOCUMENT_RESPONSE, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        document = await gateway.get_document("curator-test", "scout-contract:ns/child")
+    finally:
+        await gateway.close()
+
+    assert document == CURATOR_DOCUMENT_RESPONSE
+    assert len(seen) == 1
+    assert seen[0].method == "GET"
+    assert seen[0].url.raw_path == (
+        b"/v1/default/banks/curator-test/documents/scout-contract%3Ans%2Fchild"
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_document_maps_missing_document_to_none() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Document not found"}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        assert await gateway.get_document("curator-test", "no-such-doc-xyz") is None
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("upstream_status", [401, 500, 503])
+async def test_get_document_reraises_non_404_upstream_errors(upstream_status: int) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(upstream_status, json={"detail": "boom"}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        with pytest.raises(HindsightGatewayError) as exc:
+            await gateway.get_document("curator-test", "scout-contract-1")
+        assert exc.value.upstream_status == upstream_status
+        assert exc.value.context["operation"] == "get_document"
+        assert exc.value.context["method"] == "GET"
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_list_documents_encodes_q_limit_offset_and_preserves_page() -> None:
+    page: dict[str, object] = {
+        "items": [{"id": "scout-contract-1", "text_length": 90, "memory_unit_count": 2}],
+        "total": 5,
+        "limit": 250,
+        "offset": 40,
+        "total_is_estimate": False,
+    }
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=page, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        response = await gateway.list_documents(
+            "curator-test", q="port 9091&rev=2", limit=250, offset=40
+        )
+    finally:
+        await gateway.close()
+
+    assert response == page
+    assert len(seen) == 1
+    assert seen[0].method == "GET"
+    assert seen[0].url.path == "/v1/default/banks/curator-test/documents"
+    assert seen[0].url.query == b"limit=250&offset=40&q=port+9091%26rev%3D2"
+    assert dict(seen[0].url.params) == {"limit": "250", "offset": "40", "q": "port 9091&rev=2"}
+
+
+@pytest.mark.asyncio
+async def test_list_documents_omits_q_when_not_provided() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"items": [], "total": 0}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        await gateway.list_documents("curator-test")
+    finally:
+        await gateway.close()
+
+    assert dict(seen[0].url.params) == {"limit": "1000", "offset": "0"}
+    assert b"q=" not in seen[0].url.query
+
+
+@pytest.mark.asyncio
+async def test_list_documents_raises_for_missing_bank() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Bank 'x' not found"}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        with pytest.raises(HindsightGatewayError) as exc:
+            await gateway.list_documents("no-such-bank-xyz")
+        assert exc.value.upstream_status == 404
+        assert exc.value.context["operation"] == "list_documents"
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_list_operations_sends_limit_and_preserves_page() -> None:
+    page: dict[str, object] = {
+        "operations": [CURATOR_OPERATION_RESPONSE],
+        "total": 1,
+        "limit": 7,
+        "offset": 0,
+    }
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=page, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        response = await gateway.list_operations("curator-test", limit=7)
+    finally:
+        await gateway.close()
+
+    assert response == [CURATOR_OPERATION_RESPONSE]
+    assert seen[0].method == "GET"
+    assert seen[0].url.path == "/v1/default/banks/curator-test/operations"
+    assert seen[0].url.query == b"limit=7"
+
+
+@pytest.mark.asyncio
+async def test_list_operations_raises_for_missing_bank() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "Bank 'x' not found"}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        with pytest.raises(HindsightGatewayError) as exc:
+            await gateway.list_operations("no-such-bank-xyz")
+        assert exc.value.upstream_status == 404
+        assert exc.value.context["operation"] == "list_operations"
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_get_operation_returns_operation_status_with_quoted_path() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=CURATOR_OPERATION_RESPONSE, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        operation = await gateway.get_operation("curator-test", "802d3a1a-0000-4000-8000-0000")
+    finally:
+        await gateway.close()
+
+    assert operation == CURATOR_OPERATION_RESPONSE
+    assert seen[0].method == "GET"
+    assert seen[0].url.raw_path == (
+        b"/v1/default/banks/curator-test/operations/802d3a1a-0000-4000-8000-0000"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("upstream_status", [400, 500])
+async def test_get_operation_maps_upstream_errors(upstream_status: int) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(upstream_status, json={"detail": "boom"}, request=request)
+
+    gateway = await _mock_gateway(handler)
+    try:
+        with pytest.raises(HindsightGatewayError) as exc:
+            await gateway.get_operation("curator-test", "does-not-exist-xyz")
+        assert exc.value.upstream_status == upstream_status
+        assert exc.value.context["operation"] == "get_operation"
+        assert exc.value.context["method"] == "GET"
     finally:
         await gateway.close()

@@ -165,6 +165,33 @@ def _validated_bank_page(value: Any) -> tuple[list[dict[str, Any]], int]:
     return banks, total
 
 
+def _validated_document_page(value: Any) -> dict[str, Any]:
+    try:
+        items = value["items"]
+        total = value["total"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("invalid document list") from exc
+    if not isinstance(items, list) or not isinstance(total, int) or total < 0:
+        raise ValueError("invalid document list")
+    for document in items:
+        if not isinstance(document, dict) or not isinstance(document.get("id"), str):
+            raise ValueError("invalid document entry")
+    return cast("dict[str, Any]", value)
+
+
+def _validated_operations(value: Any) -> list[dict[str, Any]]:
+    try:
+        operations = value["operations"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("invalid operation list") from exc
+    if not isinstance(operations, list):
+        raise ValueError("invalid operation list")
+    for operation in operations:
+        if not isinstance(operation, dict) or not isinstance(operation.get("id"), str):
+            raise ValueError("invalid operation entry")
+    return operations
+
+
 _RECALL_SCORE_FIELDS = frozenset({"final", "reranker", "semantic", "keyword"})
 
 
@@ -374,6 +401,71 @@ class HindsightGateway:
             f"/v1/default/banks/{quote(bank_id, safe='')}/memories/{quote(memory_id, safe='')}",
             {"state": "invalidated", "reason": reason},
         )
+
+    async def get_document(self, bank_id: str, document_id: str) -> dict[str, Any] | None:
+        """GET /v1/default/banks/{bank}/documents/{id} via _request. Returns None on 404."""
+        try:
+            value = await self._request(
+                "get_document",
+                "GET",
+                f"/v1/default/banks/{quote(bank_id, safe='')}/documents/{quote(document_id, safe='')}",
+            )
+        except HindsightGatewayError as exc:
+            if exc.upstream_status == 404:
+                return None
+            raise
+        if not isinstance(value, dict):
+            raise HindsightGatewayError("invalid-response", operation="get_document", method="GET")
+        return value
+
+    async def list_documents(
+        self, bank_id: str, q: str | None = None, limit: int = 1000, offset: int = 0
+    ) -> dict[str, Any]:
+        """GET /v1/default/banks/{bank}/documents?q&limit&offset via _request."""
+        query: dict[str, str | int] = {"limit": limit, "offset": offset}
+        if q is not None:
+            query["q"] = q
+        value = await self._request(
+            "list_documents",
+            "GET",
+            f"/v1/default/banks/{quote(bank_id, safe='')}/documents?{urlencode(query)}",
+        )
+        try:
+            return _validated_document_page(value)
+        except ValueError as exc:
+            raise HindsightGatewayError(
+                "invalid-response", operation="list_documents", method="GET"
+            ) from exc
+
+    async def list_operations(self, bank_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """GET /v1/default/banks/{bank}/operations?limit= via _request, unwrapping the page."""
+        value = await self._request(
+            "list_operations",
+            "GET",
+            f"/v1/default/banks/{quote(bank_id, safe='')}/operations?{urlencode({'limit': limit})}",
+        )
+        try:
+            return _validated_operations(value)
+        except ValueError as exc:
+            raise HindsightGatewayError(
+                "invalid-response", operation="list_operations", method="GET"
+            ) from exc
+
+    async def get_operation(self, bank_id: str, operation_id: str) -> dict[str, Any] | None:
+        """GET /v1/default/banks/{bank}/operations/{id} via _request. Returns None on 404."""
+        try:
+            value = await self._request(
+                "get_operation",
+                "GET",
+                f"/v1/default/banks/{quote(bank_id, safe='')}/operations/{quote(operation_id, safe='')}",
+            )
+        except HindsightGatewayError as exc:
+            if exc.upstream_status == 404:
+                return None
+            raise
+        if not isinstance(value, dict) or not isinstance(value.get("status"), str):
+            raise HindsightGatewayError("invalid-response", operation="get_operation", method="GET")
+        return value
 
     async def _request(
         self,
