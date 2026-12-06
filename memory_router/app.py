@@ -33,6 +33,8 @@ from .config import (
     validate_settings,
     webauthn_settings,
 )
+from .curator.journal import DecisionJournal
+from .curator.service import CuratorService
 from .db import Database, PostgresDatabase, create_backend, validate_storage
 from .errors import HttpError, payload_too_large_error, rate_limit_error
 from .hardware_key import HardwareKeyService, decrypt_recipient_source, start_hardware_key_mode
@@ -129,6 +131,7 @@ class Runtime:
         self.wrap_provider: WrapProvider | None = None
         self.policy: RouterPolicy | None = None
         self.admin: QuarantineAdminService | None = None
+        self.curator: CuratorService | None = None
         self.auditor: AuthFailureAuditor | None = None
         self.quarantine_limiter: RateLimiter = InMemoryRateLimiter()
         self.admin_limiter: RateLimiter = InMemoryRateLimiter()
@@ -326,6 +329,7 @@ class Runtime:
             self.repository = None
             self.policy = None
             self.admin = None
+            self.curator = None
             self.auditor = None
             self.human_auth = None
             self.hardware_key = None
@@ -960,6 +964,25 @@ async def _dispatch_admin(request: Request, pathname: str, method: str) -> Respo
     return response
 
 
+async def _dispatch_curator(request: Request, pathname: str, method: str) -> Response | None:
+    if not pathname.startswith("/v1/curator/"):
+        return None
+    settings = _require_runtime(runtime.settings, "router settings")
+    if not settings.curator_enabled:
+        return None
+    # One instance per configured runtime: the per-(bank, document_id) ingest
+    # locks must be shared across concurrent requests (matrix S15).
+    if runtime.curator is None:
+        runtime.curator = CuratorService(
+            gateway=_require_runtime(runtime.hindsight, "hindsight gateway"),
+            policy=_require_runtime(runtime.policy, "router policy"),
+            journal=DecisionJournal(settings.curator_journal_path),
+            protected_banks=frozenset(settings.curator_protected_banks.split(",")),
+            readback_timeout_ms=settings.curator_readback_timeout_ms,
+        )
+    return await runtime.curator.dispatch(request, pathname, method)
+
+
 async def _dispatch_metrics(request: Request, pathname: str, method: str) -> Response | None:
     if not metrics_http.metrics_route_enabled(pathname, method, runtime.metrics_enabled):
         return None
@@ -1008,6 +1031,8 @@ async def dispatch(path: str, request: Request) -> Response:
         early_response = await _dispatch_admin(request, pathname, method)
     if early_response is None:
         early_response = await _dispatch_metrics(request, pathname, method)
+    if early_response is None:
+        early_response = await _dispatch_curator(request, pathname, method)
     if early_response is not None:
         return early_response
 

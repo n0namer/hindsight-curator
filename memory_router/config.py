@@ -316,6 +316,16 @@ class RouterSettings(BaseSettings):
     hindsight_recall_max_tokens: PositiveInt = Field(
         8_192, validation_alias="HINDSIGHT_RECALL_MAX_TOKENS"
     )
+    curator_enabled: bool = Field(False, validation_alias="MEMORY_ROUTER_CURATOR_ENABLED")
+    curator_journal_path: str = Field(
+        "data/curator/decisions.jsonl", validation_alias="MEMORY_ROUTER_CURATOR_JOURNAL_PATH"
+    )
+    curator_protected_banks: str = Field(
+        "hermes", validation_alias="MEMORY_ROUTER_CURATOR_PROTECTED_BANKS"
+    )
+    curator_readback_timeout_ms: PositiveInt = Field(
+        10_000, validation_alias="MEMORY_ROUTER_CURATOR_READBACK_TIMEOUT_MS"
+    )
 
     @field_validator(
         "memory_router_token",

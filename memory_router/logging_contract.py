@@ -127,7 +127,17 @@ type MaintenancePhase = Literal[
 ]
 MAINTENANCE_PHASES = frozenset(get_args(MaintenancePhase.__value__))
 ROUTE_CLASSES = frozenset(
-    {"readiness", "liveness", "version", "admin", "metrics", "memory", "openclaw", "unmatched"}
+    {
+        "readiness",
+        "liveness",
+        "version",
+        "admin",
+        "metrics",
+        "memory",
+        "openclaw",
+        "curator",
+        "unmatched",
+    }
 )
 OPERATIONS = (
     frozenset(
@@ -147,6 +157,11 @@ OPERATIONS = (
             "quarantine_maintenance",
             "quarantine_review",
             "recall",
+            "get_document",
+            "list_documents",
+            "list_operations",
+            "get_operation",
+            "curator",
             "readiness_refresh",
             "request",
             "release-concurrency-lease",
@@ -205,7 +220,10 @@ REASONS = frozenset(
         "runtime-other",
         "suspicious-provider-response",
         "suspicious-request",
+        "unknown-writer",
         "unknown-api-writer",
+        "bank-protected",
+        "curator-disabled",
         "server-finished",
         "server-started",
         "server-running",

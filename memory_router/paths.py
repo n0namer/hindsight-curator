@@ -29,6 +29,8 @@ def _route_class(request: Request) -> str:
         return "memory"
     if path == "/v1/default/banks" or path.startswith("/v1/default/banks/"):
         return "openclaw"
+    if path.startswith("/v1/curator/"):
+        return "curator"
     return "unmatched"
 
 
