@@ -2388,6 +2388,289 @@
           }
         }
       }
+    },
+    "/v1/curator/banks/{bank_id}/ingest": {
+      "post": {
+        "operationId": "curatorIngest",
+        "summary": "Curate a knowledge fact into a bank (classify, write, verify)",
+        "description": "Knowledge Curator endpoint. Classifies the submission against the current document inventory (CREATE/UPDATE/APPEND/LINK/CONTRADICTION/DUPLICATE/REJECT), writes through the router policy, verifies the stored document by readback and appends the decision to the curator journal. Repeating a request with the same X-Request-Id replays the recorded decision without a second upstream write. Protected banks (default: hermes) are refused with 403 bank_protected before any upstream call.",
+        "tags": [
+          "Curator"
+        ],
+        "parameters": [
+          {
+            "name": "bank_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Target bank; protected banks are refused."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "entity",
+                  "source_ref",
+                  "observed_at"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "Observation text; never journaled verbatim."
+                  },
+                  "entity": {
+                    "type": "object",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "svc",
+                          "project",
+                          "infra",
+                          "decision",
+                          "note",
+                          "log"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "area": {
+                        "type": "string"
+                      },
+                      "topic": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "source_ref": {
+                    "type": "string"
+                  },
+                  "observed_at": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "sync",
+                      "async"
+                    ]
+                  },
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision outcome with readback verification and journal echo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "CREATE",
+                        "UPDATE",
+                        "APPEND",
+                        "LINK",
+                        "CONTRADICTION",
+                        "DUPLICATE",
+                        "REJECT"
+                      ]
+                    },
+                    "document_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "upstream_calls": {
+                      "type": "integer"
+                    },
+                    "writes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "readback": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "journal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Protected bank refused before any upstream call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream memory service failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "RouterToken": []
+          }
+        ]
+      }
+    },
+    "/v1/curator/banks/{bank_id}/decisions": {
+      "get": {
+        "operationId": "listCuratorDecisions",
+        "summary": "Recent curator decisions (journal echo)",
+        "description": "Returns the most recent curator decision records, oldest first. Decision records never contain request text or secret values.",
+        "tags": [
+          "Curator"
+        ],
+        "parameters": [
+          {
+            "name": "bank_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Bank whose decisions are listed."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 20
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Replay filter for one request."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decision records, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Protected bank refused before any upstream call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream memory service failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "RouterToken": []
+          }
+        ]
+      }
     }
   },
   "components": {

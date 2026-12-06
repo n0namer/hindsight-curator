@@ -68,7 +68,7 @@ async def test_builds_retain_body_with_origin_metadata() -> None:
     )
     principal_id, bank, body, source = policy.calls[0]
     assert (principal_id, bank, source) == ("curator", BANK, "curator")
-    assert body["async"] is False
+    assert body["async"] is True
     (item,) = body["items"]
     assert item["content"] == TEXT
     assert item["document_id"] == "svc-billing-api"
@@ -100,7 +100,7 @@ async def test_metadata_merges_contradicts_and_links_to_as_strings() -> None:
     }
 
 
-async def test_sync_ack_carries_no_operation_id() -> None:
+async def test_ack_without_operation_id_leaves_writes_plain() -> None:
     policy = FakePolicy(ack={"success": True, "operation_id": None})
     writer = CuratorWriter(policy)
 
@@ -115,7 +115,7 @@ async def test_async_ack_operation_id_is_propagated_into_writes() -> None:
     policy = FakePolicy(ack={"success": True, "operation_id": OP_ID})
     writer = CuratorWriter(policy)
 
-    writes, quarantined = await writer.execute(BANK, _create_decision(), _request(mode="async"))
+    writes, quarantined = await writer.execute(BANK, _create_decision(), _request())
 
     assert quarantined is False
     assert writes == [

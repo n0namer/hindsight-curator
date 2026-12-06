@@ -33,10 +33,17 @@ class CuratorWriter:
         Returns ``(writes, quarantined)``. ``quarantined`` is True when policy
         queued the request instead of writing it (the caller maps that to
         REJECT) and ``writes`` is empty then. On success ``writes`` carries the
-        single retain; in async mode the upstream ``operation_id`` from the
-        acknowledgment is attached to ``writes[0]`` so verification can poll the
-        operation. Upstream ``HindsightGatewayError``s propagate (the service
+        single retain; the upstream ``operation_id`` from the acknowledgment is
+        attached to ``writes[0]`` so verification can poll the operation before
+        reading back. Upstream ``HindsightGatewayError``s propagate (the service
         maps them to 502).
+
+        The retain is always asynchronous: real Hindsight acks a sync retain
+        with a ``usage`` payload whose token counts randomly trip the post-write
+        response scan (``include_numbers``), 502-ing a write that actually
+        completed upstream. Async acks carry an ``operation_id`` and no usage;
+        verification awaits the operation first, so the caller-visible outcome
+        is the same write verified to have landed.
         """
         if decision.document_id is None or not decision.writes:
             raise ValueError("decision carries no document_id or write op to execute")
@@ -48,7 +55,7 @@ class CuratorWriter:
             **decision.metadata,
         }
         body: dict[str, Any] = {
-            "async": req.mode == "async",
+            "async": True,
             "items": [
                 {
                     "content": req.text,
@@ -70,6 +77,6 @@ class CuratorWriter:
             }
         ]
         operation_id = ack.get("operation_id") if isinstance(ack, dict) else None
-        if req.mode == "async" and operation_id:
+        if operation_id:
             writes[0]["operation_id"] = str(operation_id)
         return (writes, False)

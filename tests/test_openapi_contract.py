@@ -28,6 +28,8 @@ EXPECTED_ROUTES = {
     "/v1/default/banks": {"get"},
     "/v1/default/banks/{writer_id}/memories": {"post"},
     "/v1/default/banks/{writer_id}/memories/recall": {"post"},
+    "/v1/curator/banks/{bank_id}/ingest": {"post"},
+    "/v1/curator/banks/{bank_id}/decisions": {"get"},
     "/admin/quarantine/queue": {"get"},
     "/admin/quarantine/stats": {"get"},
     "/admin/quarantine/cleanup": {"post"},
@@ -133,6 +135,7 @@ def test_openapi_surface_is_backed_by_dispatch_handlers() -> None:
             "memory_router/metrics_http.py",
             "memory_router/human_auth.py",
             "memory_router/hardware_key_http.py",
+            "memory_router/curator/service.py",
         )
     )
     markers = {
@@ -159,6 +162,8 @@ def test_openapi_surface_is_backed_by_dispatch_handlers() -> None:
         "/v1/default/banks": 'pathname == "/v1/default/banks"',
         "/v1/default/banks/{writer_id}/memories": r"/v1/default/banks/([^/]+)/memories(?:/(recall))?",
         "/v1/default/banks/{writer_id}/memories/recall": 'action == "recall"',
+        "/v1/curator/banks/{bank_id}/ingest": '_INGEST_ACTION = "ingest"',
+        "/v1/curator/banks/{bank_id}/decisions": '_DECISIONS_ACTION = "decisions"',
         "/admin/quarantine/queue": 'pathname == "/admin/quarantine/queue"',
         "/admin/quarantine/stats": 'pathname == "/admin/quarantine/stats"',
         "/admin/quarantine/cleanup": 'pathname == "/admin/quarantine/cleanup"',
