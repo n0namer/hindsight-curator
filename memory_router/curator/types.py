@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 KINDS = ("svc", "project", "infra", "decision", "note", "log")
 OUTCOMES = ("CREATE", "UPDATE", "APPEND", "LINK", "CONTRADICTION", "DUPLICATE", "REJECT")
@@ -69,10 +70,10 @@ class ExistingDoc:
 class Readback:
     ok: bool
     checked: list[str]
-    document: dict
-    details: dict
+    document: dict[str, Any]
+    details: dict[str, Any]
 
-    def as_payload(self) -> dict:
+    def as_payload(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
             "checked": list(self.checked),
