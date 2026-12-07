@@ -70,6 +70,10 @@ The router accepts plain HTTP upstreams only for private hosts. Set `HINDSIGHT_R
 - [Quarantine review](docs/operations/quarantine-review.md) and [security](SECURITY.md)
 - [All documentation](docs/README.md), including API, architecture, operations and releases
 
+## Hindsight retrieval and reranking
+
+The Hindsight API owns retrieval/reranking configuration. This router only calls Hindsight REST and must not hold a PlusVibe reranker key. See [the production integration contract](docs/RERANKER-INTEGRATION.md).
+
 ## Knowledge Curator
 
 This fork adds an optional Knowledge Curator on top of the router. It keeps the router's safe retain path, quarantine and quotas, and adds classify-before-write: every item is classified into one of 7 outcomes before any write, every write is verified with a readback, dry runs plan without writing, and every decision is appended to a JSONL journal. Document ids are derived by convention from the entity (`svc-billing-api`, `log-payments`, …), never random.
