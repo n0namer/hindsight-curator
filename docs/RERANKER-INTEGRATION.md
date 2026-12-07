@@ -59,6 +59,7 @@ Use the account-authenticated PlusVibe GET https://plusvibeapi.ru/v1/pricing as 
 ## Verification evidence
 
 - Hindsight container was recreated from the Compose file and is running.
+- Hindsight health endpoints returned HTTP 200: /health (healthy, database connected), /health/ready (healthy), and /health/live (alive, version 1.3.1).
 - Container environment confirms provider cohere, model qwen3-reranker-8b-rus1, base URL https://plusvibeapi.ru/v1/rerank, and the dedicated API key variable is present (secret redacted).
 - Startup log reports Reranker: provider=cohere.
 - Live request to the configured PlusVibe rerank endpoint returned HTTP 200 with three ranked results. English-only smoke sample ranked the relevant document first: indices [0, 2, 1], scores [0.9934, 0.0302, 0.0].
