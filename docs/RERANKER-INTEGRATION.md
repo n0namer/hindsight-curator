@@ -96,7 +96,7 @@ Snapshot 2026-12-07 14:02 UTC, `GET /v1/keys` for key `cmxdabnyz26nuzy018odts8ka
 | `allowed_models` | `["qwen3-reranker-8b-rus1"]` |
 | `active` / `managed` | true / true |
 
-From `GET /v1/generations` (paginated back to key creation): 32 billed events, 682,648 tokens, 4.464518 RUB — 24 of them real Hindsight recalls (680,101 tokens, 4.447861 RUB), 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 4.464518 / 682,648 × 1e6 = 6.54 ₽/1M, matching `cost_detail`. Key creation was 13:07, first billed event 13:09.
+From `GET /v1/generations` (paginated back to key creation, snapshot 14:02 UTC): 32 billed events, 682,648 tokens, 4.464518 RUB — 24 of them real Hindsight recalls (680,101 tokens, 4.447861 RUB), 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 4.464518 / 682,648 × 1e6 = 6.54 ₽/1M, matching `cost_detail`. Key creation was 13:07, first billed event 13:09. The counter keeps moving with production traffic: by 14:09 UTC the key reported `spent` 4.66 RUB, all events model `qwen3-reranker-8b-rus1`.
 
 ## Verification evidence
 
