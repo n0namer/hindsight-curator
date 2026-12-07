@@ -50,6 +50,11 @@ The existing main key remains separate and unchanged in runtime:
 - Intended dashboard label: Central Mem - VPS Hindsight - LLM Main.
 - Its current key is manually created (managed=false), so PlusVibe Partner API cannot rename it. Rename it in the PlusVibe dashboard; do not rotate or replace it as part of this change.
 
+
+### Language support
+
+The selected PlusVibe model ID is qwen3-reranker-8b-rus1. The underlying Qwen3-Reranker-8B model card describes support for 100+ languages and cross-lingual retrieval/reranking; the rus1 suffix must not be interpreted as a Russian-language-only model. This model-family capability is not a substitute for validating the provider's deployed endpoint with Russian↔English examples. See https://huggingface.co/Qwen/Qwen3-Reranker-8B.
+
 ## Cost and billing
 
 Use the account-authenticated PlusVibe GET https://plusvibeapi.ru/v1/pricing as the canonical live price source and GET /api/key/usage / key usage endpoint for actual spend. Prices vary by provider route and may change; do not copy a third-party Qwen price into this deployment's cost estimate.
