@@ -1,6 +1,6 @@
 # Hindsight PlusVibe reranker — production contract
 
-**Snapshot:** 2026-12-07 (price, usage and RU↔EN acceptance verified 14:05 UTC)  
+**Snapshot:** 2026-12-07 (price, usage and RU↔EN acceptance verified 14:37 UTC)  
 **Environment:** Hostinger VPS srv1904412, Coolify-managed Hindsight 1.3.1-slim.
 
 ## Ownership and boundaries
@@ -68,7 +68,7 @@ Use the account-authenticated PlusVibe GET https://plusvibeapi.ru/v1/pricing as 
 
 ### Verified price (2026-12-07)
 
-`GET /v1/pricing` on this account returns 114 entries and **contains no rerank models at all** — neither `qwen3-reranker-8b-rus1` nor `bge-reranker` appears, under any query variant (`?kind=rerank`, `?type=rerank`, `?include=all`, `?scope=all`). Reranker pricing therefore cannot be quoted from `/v1/pricing`; do not claim it can.
+`GET /v1/pricing` on this account returns 114 entries (re-checked live at 14:20 and 14:37 UTC) and **contains no rerank models at all** — neither `qwen3-reranker-8b-rus1` nor `bge-reranker` appears, under any query variant (`?kind=rerank`, `?type=rerank`, `?include=all`, `?scope=all`). Reranker pricing therefore cannot be quoted from `/v1/pricing`; do not claim it can.
 
 Two account-specific sources agree on **6.54 ₽ per 1M input tokens** (billed, output 0):
 
@@ -79,24 +79,32 @@ Two account-specific sources agree on **6.54 ₽ per 1M input tokens** (billed, 
 
 Same endpoint for reference: `bge-reranker` = 3.93 ₽/1M input, 0 output.
 
-Measured unit cost of a real recall (average over 24 billed Hindsight recalls):
+Measured unit cost of a real recall (average over 34 billed Hindsight recalls):
 
-- 28,338 rerank input tokens per recall (~300 candidates plus query)
-- 0.185 RUB per recall
-- Minimal 2-document probe: ~370 tokens, 0.0024 RUB
+- 28,421 rerank input tokens per recall (~300 candidates plus query) — average of 34 recalls
+- 0.1859 RUB per recall
+- Minimal 2-document probe: ~356 tokens, 0.0023 RUB
+- One recall with a full 300-candidate set therefore costs about 0.19 RUB at this rate.
 
 ## Usage of the dedicated key
 
-Snapshot 2026-12-07 14:02 UTC, `GET /v1/keys` for key `cmxdabnyz26nuzy018odts8ka`:
+Snapshot 2026-12-07 14:37 UTC, `GET /v1/keys` for key `cmxdabnyz26nuzy018odts8ka`:
 
 | Field | Value |
 | --- | --- |
-| `spent` / `spent_total` | 4.28 RUB |
-| `last_used_at` | 2026-12-07T14:02:39.462Z |
+| `spent` / `spent_total` | 6.16 RUB |
+| `last_used_at` | 2026-12-07T14:36:40.466Z |
 | `allowed_models` | `["qwen3-reranker-8b-rus1"]` |
 | `active` / `managed` | true / true |
 
-From `GET /v1/generations` (paginated back to key creation, snapshot 14:02 UTC): 32 billed events, 682,648 tokens, 4.464518 RUB — 24 of them real Hindsight recalls (680,101 tokens, 4.447861 RUB), 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 4.464518 / 682,648 × 1e6 = 6.54 ₽/1M, matching `cost_detail`. Key creation was 13:07, first billed event 13:09. The counter keeps moving with production traffic: by 14:09 UTC the key reported `spent` 4.66 RUB, all events model `qwen3-reranker-8b-rus1`.
+From `GET /v1/generations`, paginated back to key creation (41 pages of the account log, deduplicated by event id; snapshot 14:37 UTC): **41 billed events, 968,794 tokens, 6.335913 RUB**, every one `status: completed`, `model: qwen3-reranker-8b-rus1`, zero free/zero-cost events.
+
+| Segment | Events | Tokens | Cost (RUB) | Avg tokens | Avg RUB |
+| --- | --- | --- | --- | --- | --- |
+| Real Hindsight recalls (>1000 tokens) | 34 | 966,299 | 6.319595 | 28,421 | 0.185874 |
+| Minimal endpoint probes | 7 | 2,495 | 0.016317 | 356 | 0.002331 |
+
+Implied rate 6.335913 / 968,794 × 1e6 = **6.54 ₽/1M**, matching every `cost_detail.line.ratePerMillion`. Key created 13:07, first billed event 13:09, last 14:37. Roughly half the spend is real traffic and half is this verification run — that ratio is an artifact of testing, not a production forecast.
 
 ## Verification evidence
 
